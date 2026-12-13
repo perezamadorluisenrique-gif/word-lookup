@@ -1,6 +1,7 @@
 import { ItemView, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, SuggestModal, TFile, moment, normalizePath, requestUrl, setIcon } from 'obsidian';
 import type { App, Editor, EditorPosition, WorkspaceLeaf, SettingDefinitionItem } from 'obsidian';
 
+import { t } from './src/i18n.ts';
 import { relatedWords, SOURCE_LABELS } from './src/entry.ts';
 import type { Entry } from './src/entry.ts';
 import { LookupHistory } from './src/history.ts';
@@ -40,20 +41,14 @@ const DEFAULT_SETTINGS: WordLookupSettings = {
 
 /** Names and descriptions shared by the declarative settings tab and the older `display()`. */
 const TEXT = {
-  language: {
-    name: 'Language of the word',
-    desc: 'English words come from the Free Dictionary API, with Wiktionary as a fallback. Every other language comes from Wiktionary, with definitions in English.',
-  },
-  relatedWords: {
-    name: 'Find extra synonyms and antonyms',
-    desc: 'When a dictionary entry lists few, ask Datamuse for more. English only. Turn off to send only the word you look up to the dictionary services.',
-  },
-  folder: { name: 'New note folder', desc: 'Notes made from a lookup are created here. Empty for the vault root.' },
+  language: { name: t('setting.language.name'), desc: t('setting.language.desc') },
+  relatedWords: { name: t('setting.relatedWords.name'), desc: t('setting.relatedWords.desc') },
+  folder: { name: t('setting.folder.name'), desc: t('setting.folder.desc') },
   templateFile: {
-    name: 'Template file',
-    desc: 'A note with {{word}}, {{phonetic}}, {{definitions}}, {{examples}}, {{partsOfSpeech}}, {{synonyms}}, {{antonyms}}, {{language}}, {{source}}, {{date}} and {{time}}. Empty uses the built-in note.',
+    name: t('setting.templateFile.name'),
+    desc: t('setting.templateFile.desc', { variables: '{{word}}, {{phonetic}}, {{definitions}}, {{examples}}, {{partsOfSpeech}}, {{synonyms}}, {{antonyms}}, {{language}}, {{source}}, {{date}}, {{time}}' }),
   },
-  openAfterCreate: { name: 'Open the new note', desc: 'Open a note right after creating it. An existing note is always opened.' },
+  openAfterCreate: { name: t('setting.openAfterCreate.name'), desc: t('setting.openAfterCreate.desc') },
 } as const;
 
 /** A word in an editor: the text to look up and the exact range it sits in. */
@@ -92,28 +87,28 @@ export default class WordLookupPlugin extends Plugin {
     this.addSettingTab(new WordLookupSettingTab(this.app, this));
     this.registerView(VIEW_TYPE, (leaf) => new WordLookupView(leaf, this));
 
-    this.addRibbonIcon('book-a', 'Look up a word', () => void this.lookUp(''));
+    this.addRibbonIcon('book-a', t('ribbon.lookUp'), () => void this.lookUp(''));
     this.addCommand({
       id: 'look-up',
-      name: 'Look up the selected word',
+      name: t('command.lookUp'),
       icon: 'book-a',
       callback: () => void this.lookUp(this.queryFromActive()),
     });
     this.addCommand({
       id: 'open',
-      name: 'Open the dictionary',
+      name: t('command.open'),
       icon: 'book-open',
       callback: () => void this.lookUp(''),
     });
     this.addCommand({
       id: 'create-note',
-      name: 'Create a note for the word in the dictionary',
+      name: t('command.createNote'),
       icon: 'file-plus',
       callback: () => void this.createNoteFromView(),
     });
     this.addCommand({
       id: 'replace-synonym',
-      name: 'Replace the word with a synonym…',
+      name: t('command.replaceSynonym'),
       icon: 'replace',
       editorCheckCallback: (checking, editor) => {
         const target = this.targetIn(editor);
@@ -124,13 +119,13 @@ export default class WordLookupPlugin extends Plugin {
     });
     this.addCommand({
       id: 'previous-lookup',
-      name: 'Go back to the previous word in the dictionary',
+      name: t('command.previous'),
       icon: 'arrow-left',
       checkCallback: (checking) => this.stepHistory(checking, -1),
     });
     this.addCommand({
       id: 'next-lookup',
-      name: 'Go forward to the next word in the dictionary',
+      name: t('command.next'),
       icon: 'arrow-right',
       checkCallback: (checking) => this.stepHistory(checking, 1),
     });
@@ -142,14 +137,14 @@ export default class WordLookupPlugin extends Plugin {
         const label = target.query.length > 24 ? `${target.query.slice(0, 23)}…` : target.query;
         menu.addItem((item) =>
           item
-            .setTitle(`Look up “${label}”`)
+            .setTitle(t('menu.lookUp', { word: label }))
             .setIcon('book-a')
             .setSection('selection')
             .onClick(() => void this.lookUp(target.query)),
         );
         menu.addItem((item) =>
           item
-            .setTitle(`Replace “${label}” with a synonym…`)
+            .setTitle(t('menu.replace', { word: label }))
             .setIcon('replace')
             .setSection('selection')
             .onClick(() => void this.replaceWithSynonym(editor, target)),
@@ -248,18 +243,18 @@ export default class WordLookupPlugin extends Plugin {
     try {
       entry = await this.dictionary.lookup(target.query, this.lookupOptions(), this.http);
     } catch (error) {
-      new Notice(error instanceof LookupError ? error.message : 'The lookup failed.');
+      new Notice(error instanceof LookupError ? error.message : t('notice.lookupFailed'));
       return;
     }
     const synonyms = relatedWords(entry, 'synonyms');
     if (synonyms.length === 0) {
-      new Notice(`No synonyms found for “${target.query}”.`);
+      new Notice(t('notice.noSynonyms', { word: target.query }));
       return;
     }
     new SynonymModal(this.app, target.query, synonyms, (choice) => {
       // The note may have changed while the list was open: replace only if the word is still there.
       if (editor.getRange(target.from, target.to) !== target.raw) {
-        new Notice('The text changed while you were choosing. Select the word again.');
+        new Notice(t('notice.textChanged'));
         return;
       }
       editor.transaction({ changes: [{ from: target.from, to: target.to, text: matchCase(target.raw, choice) }] });
@@ -274,7 +269,7 @@ export default class WordLookupPlugin extends Plugin {
     const entry = this.view()?.entry ?? null;
     if (!entry) {
       await this.lookUp('');
-      new Notice('Look up a word first, then create its note.');
+      new Notice(t('notice.lookFirst'));
       return;
     }
     await this.createNote(entry);
@@ -288,7 +283,7 @@ export default class WordLookupPlugin extends Plugin {
 
     const existing = this.app.vault.getAbstractFileByPath(path);
     if (existing instanceof TFile) {
-      new Notice(`“${existing.basename}” already exists. Opened it instead.`);
+      new Notice(t('notice.exists', { name: existing.basename }));
       await this.app.workspace.getLeaf(false).openFile(existing);
       return existing;
     }
@@ -306,7 +301,7 @@ export default class WordLookupPlugin extends Plugin {
     if (path) {
       const template = this.app.metadataCache.getFirstLinkpathDest(normalizePath(path), '');
       if (template) return renderTemplate(await this.app.vault.cachedRead(template), entry, this.formatDate);
-      new Notice(`Template “${path}” was not found. Used the built-in note.`);
+      new Notice(t('notice.templateMissing', { path }));
     }
     return defaultNote(entry);
   }
@@ -321,8 +316,8 @@ class SynonymModal extends SuggestModal<string> {
     private onPick: (synonym: string) => void,
   ) {
     super(app);
-    this.setPlaceholder(`Replace “${word}” with…`);
-    this.emptyStateText = 'No matching synonym.';
+    this.setPlaceholder(t('modal.placeholder', { word }));
+    this.emptyStateText = t('modal.empty');
   }
 
   getSuggestions(query: string): string[] {
@@ -365,7 +360,7 @@ class WordLookupView extends ItemView {
   }
 
   getDisplayText(): string {
-    return 'Dictionary';
+    return t('view.title');
   }
 
   getIcon(): string {
@@ -378,15 +373,15 @@ class WordLookupView extends ItemView {
     root.addClass('word-lookup-view');
 
     const bar = root.createDiv({ cls: 'word-lookup-bar' });
-    this.backEl = this.navButton(bar, 'arrow-left', 'Back', -1);
-    this.forwardEl = this.navButton(bar, 'arrow-right', 'Forward', 1);
-    const input = bar.createEl('input', { cls: 'word-lookup-input', type: 'text', placeholder: 'Look up a word', attr: { 'aria-label': 'Word to look up', spellcheck: 'false' } });
+    this.backEl = this.navButton(bar, 'arrow-left', t('view.back'), -1);
+    this.forwardEl = this.navButton(bar, 'arrow-right', t('view.forward'), 1);
+    const input = bar.createEl('input', { cls: 'word-lookup-input', type: 'text', placeholder: t('view.placeholder'), attr: { 'aria-label': t('view.inputLabel'), spellcheck: 'false' } });
     input.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') void this.show(input.value);
     });
     this.inputEl = input;
 
-    const language = root.createEl('select', { cls: 'dropdown word-lookup-language', attr: { 'aria-label': 'Language of the word' } });
+    const language = root.createEl('select', { cls: 'dropdown word-lookup-language', attr: { 'aria-label': t('setting.language.name') } });
     for (const [code, name] of Object.entries(LANGUAGES)) language.createEl('option', { value: code, text: name });
     language.value = this.plugin.settings.language;
     language.addEventListener('change', () => {
@@ -424,7 +419,7 @@ class WordLookupView extends ItemView {
   async show(raw: string): Promise<void> {
     const word = cleanQuery(raw);
     if (!word) {
-      this.message = 'Type a word to look up.';
+      this.message = t('view.typeWord');
       this.entry = null;
       this.render();
       return;
@@ -455,7 +450,7 @@ class WordLookupView extends ItemView {
       if (error instanceof LookupError) this.message = error.message;
       else {
         console.error('Word Lookup:', error);
-        this.message = 'The lookup failed.';
+        this.message = t('notice.lookupFailed');
       }
     }
     this.loading = '';
@@ -477,7 +472,7 @@ class WordLookupView extends ItemView {
     out.empty();
 
     if (this.loading) {
-      out.createDiv({ cls: 'word-lookup-status', text: `Looking up “${this.loading}”…` });
+      out.createDiv({ cls: 'word-lookup-status', text: t('view.loading', { word: this.loading }) });
       return;
     }
     if (this.message) {
@@ -486,7 +481,7 @@ class WordLookupView extends ItemView {
     }
     const entry = this.entry;
     if (!entry) {
-      out.createDiv({ cls: 'word-lookup-status', text: 'Type a word and press Enter, or select one in a note and use “Look up the selected word”.' });
+      out.createDiv({ cls: 'word-lookup-status', text: t('view.hint', { command: t('command.lookUp') }) });
       return;
     }
     this.renderEntry(out, entry);
@@ -496,10 +491,10 @@ class WordLookupView extends ItemView {
     const head = out.createDiv({ cls: 'word-lookup-head' });
     head.createEl('h2', { cls: 'word-lookup-word', text: entry.word });
     if (entry.audio) {
-      const play = head.createEl('button', { cls: 'clickable-icon word-lookup-audio', attr: { 'aria-label': 'Play the pronunciation' } });
+      const play = head.createEl('button', { cls: 'clickable-icon word-lookup-audio', attr: { 'aria-label': t('view.play') } });
       setIcon(play, 'volume-2');
       play.addEventListener('click', () => {
-        this.plugin.playAudio(entry.audio).catch(() => new Notice('Could not play the recording.'));
+        this.plugin.playAudio(entry.audio).catch(() => new Notice(t('notice.playFailed')));
       });
     }
     if (entry.phonetic) out.createDiv({ cls: 'word-lookup-phonetic', text: entry.phonetic });
@@ -518,7 +513,7 @@ class WordLookupView extends ItemView {
       }
       const hidden = meaning.definitions.length - shown.length;
       if (hidden > 0) {
-        const more = section.createEl('button', { cls: 'word-lookup-more', text: `Show ${hidden} more` });
+        const more = section.createEl('button', { cls: 'word-lookup-more', text: t('view.showMore', { count: hidden }) });
         more.addEventListener('click', () => {
           this.expanded.add(key);
           this.render();
@@ -526,15 +521,15 @@ class WordLookupView extends ItemView {
       }
     }
 
-    this.renderChips(out, 'Synonyms', relatedWords(entry, 'synonyms'));
-    this.renderChips(out, 'Antonyms', relatedWords(entry, 'antonyms'));
+    this.renderChips(out, t('view.synonyms'), relatedWords(entry, 'synonyms'));
+    this.renderChips(out, t('view.antonyms'), relatedWords(entry, 'antonyms'));
 
     const foot = out.createDiv({ cls: 'word-lookup-foot' });
-    const create = foot.createEl('button', { cls: 'mod-cta', text: 'Create note' });
+    const create = foot.createEl('button', { cls: 'mod-cta', text: t('view.createNote') });
     create.addEventListener('click', () => {
       this.plugin.createNote(entry).catch((error: unknown) => {
         console.error('Word Lookup:', error);
-        new Notice(`Word Lookup: ${error instanceof Error ? error.message : String(error)}`);
+        new Notice(t('notice.error', { message: error instanceof Error ? error.message : String(error) }));
       });
     });
     const source = foot.createDiv({ cls: 'word-lookup-source' });
@@ -573,7 +568,7 @@ class WordLookupSettingTab extends PluginSettingTab {
     return [
       {
         type: 'group',
-        heading: 'Lookup',
+        heading: t('setting.heading.lookup'),
         items: [
           { ...TEXT.language, control: { type: 'dropdown', key: 'language', options: LANGUAGES, defaultValue: DEFAULT_SETTINGS.language } },
           { ...TEXT.relatedWords, control: { type: 'toggle', key: 'relatedWords', defaultValue: true } },
@@ -581,7 +576,7 @@ class WordLookupSettingTab extends PluginSettingTab {
       },
       {
         type: 'group',
-        heading: 'New notes',
+        heading: t('setting.heading.notes'),
         items: [
           { ...TEXT.folder, control: { type: 'folder', key: 'folder', placeholder: 'Vocabulary' } },
           { ...TEXT.templateFile, control: { type: 'file', key: 'templateFile', placeholder: 'Templates/Word' } },
@@ -606,13 +601,13 @@ class WordLookupSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     const s = this.plugin.settings;
     containerEl.empty();
-    new Setting(containerEl).setName('Lookup').setHeading();
+    new Setting(containerEl).setName(t('setting.heading.lookup')).setHeading();
     new Setting(containerEl)
       .setName(TEXT.language.name)
       .setDesc(TEXT.language.desc)
       .addDropdown((d) => d.addOptions(LANGUAGES).setValue(s.language).onChange((v) => this.setControlValue('language', v)));
     this.toggle('relatedWords', TEXT.relatedWords);
-    new Setting(containerEl).setName('New notes').setHeading();
+    new Setting(containerEl).setName(t('setting.heading.notes')).setHeading();
     this.text('folder', TEXT.folder);
     this.text('templateFile', TEXT.templateFile);
     this.toggle('openAfterCreate', TEXT.openAfterCreate);

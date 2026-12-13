@@ -6,6 +6,8 @@ Word Lookup is a successor to [Dictionary](https://github.com/phibr0/obsidian-di
 
 ![Word Lookup sidebar showing definitions, synonyms and antonyms](https://raw.githubusercontent.com/perezamadorluisenrique-gif/word-lookup/main/docs/screenshot.png)
 
+**Interface languages:** English, 简体中文, 日本語, 한국어, Español, Deutsch, Français, Português (Brasil) and Русский, following Obsidian's language setting. A translation that reads wrong? [Open an issue](https://github.com/perezamadorluisenrique-gif/word-lookup/issues/new/choose) with the text and what it should say.
+
 ## What it does
 
 - **Look up the selected word** (or the word at the cursor, or the text selected in Reading view) opens the **Dictionary** in the right sidebar. The right-click menu has the same entry: **Look up "word"**.

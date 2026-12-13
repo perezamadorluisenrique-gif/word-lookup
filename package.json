@@ -1,6 +1,6 @@
 {
   "name": "word-lookup",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Word Lookup for Obsidian - Look up any word in a sidebar dictionary with definitions, phonetics, synonyms and antonyms, or create a note for it.",
   "main": "main.js",
   "scripts": {
