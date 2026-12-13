@@ -3,6 +3,7 @@ import type { Relation } from './datamuse.ts';
 import { dictionaryApiUrl, parseDictionaryApi } from './dictionaryapi.ts';
 import { relatedWords, uniqueWords } from './entry.ts';
 import type { Entry } from './entry.ts';
+import { t } from './i18n.ts';
 import { languageName } from './languages.ts';
 import { cleanQuery } from './query.ts';
 import { parseWiktionary, wiktionaryUrl } from './wiktionary.ts';
@@ -96,7 +97,7 @@ export class Dictionary {
 
   async lookup(raw: string, options: LookupOptions, http: HttpGet): Promise<Entry> {
     const word = cleanQuery(raw);
-    if (!word) throw new LookupError('empty', 'Type a word to look up.');
+    if (!word) throw new LookupError('empty', t('error.empty'));
     const key = this.key(word, options.language);
     const hit = this.cache.get(key);
     if (hit) {
@@ -119,10 +120,10 @@ export class Dictionary {
         } catch (error) {
           // A stalled server, unlike a missing connection, is likely to stay that way for a while.
           if (error instanceof Timeout) {
-            failure = new LookupError('network', 'The dictionary service did not answer in time.');
+            failure = new LookupError('network', t('error.timeout'));
             this.pauseFirst();
           } else {
-            failure = new LookupError('network', 'Could not reach the dictionary. Check your connection.');
+            failure = new LookupError('network', t('error.unreachable'));
           }
           break;
         }
@@ -130,7 +131,7 @@ export class Dictionary {
           entry = parseDictionaryApi(res.json, candidate);
           if (entry) break;
         } else if (res.status !== 404) {
-          failure = new LookupError('network', `The dictionary service answered with an error (${res.status}).`);
+          failure = new LookupError('network', t('error.service', { status: res.status }));
           if (res.status >= 500) this.pauseFirst();
           break;
         }
@@ -145,7 +146,7 @@ export class Dictionary {
         try {
           res = await http(wiktionaryUrl(candidate), WIKI_HEADERS);
         } catch {
-          wikiFailure = new LookupError('network', 'Could not reach the dictionary. Check your connection.');
+          wikiFailure = new LookupError('network', t('error.unreachable'));
           break;
         }
         if (res.status === 200) {
@@ -156,10 +157,10 @@ export class Dictionary {
           }
           elsewhere = parsed.elsewhere;
         } else if (res.status === 429) {
-          wikiFailure = new LookupError('rate-limited', 'Wiktionary is limiting requests right now. Try again in a minute.');
+          wikiFailure = new LookupError('rate-limited', t('error.rateLimited'));
           break;
         } else if (res.status !== 404) {
-          wikiFailure = new LookupError('network', `Wiktionary answered with an error (${res.status}).`);
+          wikiFailure = new LookupError('network', t('error.wiktionary', { status: res.status }));
           break;
         }
       }
@@ -168,8 +169,8 @@ export class Dictionary {
         const error = wikiFailure ?? failure;
         if (error) throw error;
         const others = elsewhere.filter((n) => n !== languageName(options.language));
-        const hint = others.length > 0 ? ` Wiktionary has it in: ${others.join(', ')}.` : '';
-        throw new LookupError('not-found', `No ${languageName(options.language)} entry for “${word}”.${hint}`);
+        const hint = others.length > 0 ? t('error.hint', { list: others.join(', ') }) : '';
+        throw new LookupError('not-found', t('error.notFound', { language: languageName(options.language), word, hint }));
       }
     }
 
